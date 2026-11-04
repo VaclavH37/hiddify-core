@@ -16,7 +16,6 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	sdns "github.com/sagernet/sing-box/dns"
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing-box/protocol/group/balancer"
 	"github.com/sagernet/sing/common/json/badoption"
 	"github.com/sagernet/wireguard-go/hiddify"
 )
@@ -43,7 +42,6 @@ const (
 	// OutboundBlockTag          = "block §hide§"
 	OutboundSelectTag         = "select"
 	OutboundURLTestTag        = "lowest"
-	OutboundRoundRobinTag     = "balance"
 	OutboundDNSTag            = "dns-out §hide§"
 	OutboundDirectFragmentTag = "direct-fragment §hide§"
 
@@ -68,10 +66,8 @@ var (
 	OutboundWARPConfigDetour = OutboundDirectFragmentTag
 	// Tags this builder creates itself. An input outbound carrying one of these
 	// is dropped rather than passed through, because both would then exist and
-	// sing-box rejects a duplicate tag at load. OutboundRoundRobinTag belongs
-	// here for exactly the same reason as select/lowest -- it was missing, so a
-	// subscription outbound tagged "balance" collided with the group built below.
-	PredefinedOutboundTags = []string{OutboundDirectTag, OutboundBypassTag, OutboundSelectTag, OutboundURLTestTag, OutboundRoundRobinTag, OutboundDNSTag, OutboundDirectFragmentTag, WARPConfigTag}
+	// sing-box rejects a duplicate tag at load.
+	PredefinedOutboundTags = []string{OutboundDirectTag, OutboundBypassTag, OutboundSelectTag, OutboundURLTestTag, OutboundDNSTag, OutboundDirectFragmentTag, WARPConfigTag}
 )
 
 // TODO include selectors
@@ -157,31 +153,6 @@ func getHostnameIfNotIP(inp string) (string, error) {
 	return "", fmt.Errorf("not a hostname: %s", inp)
 }
 
-// normalizeBalancerStrategy keeps an unusable strategy string from reaching the
-// balancer, which rejects anything it does not recognise with "unknown load
-// balance strategy" — a service-start failure, not a config-build error, so it
-// surfaces far from its cause and only once a profile has more than one outbound.
-//
-// The empty string was the common case: HiddifyOptions loaded from a file
-// unmarshal into a zero struct rather than over DefaultHiddifyOptions(), so any
-// options JSON omitting "balancer-strategy" produced one.
-//
-// Unknown values fall back rather than erroring because this group is optional —
-// it is only reachable if the user selects Auto-Rotate, and the selector defaults
-// to the url-test group. Refusing to start the whole tunnel over it would trade a
-// degraded optional feature for a total outage.
-func normalizeBalancerStrategy(strategy string) string {
-	switch strategy {
-	case balancer.StrategyRoundRobin,
-		balancer.StrategyConsistentHashing,
-		balancer.StrategyStickySessions,
-		balancer.StrategyLowestDelay:
-		return strategy
-	default:
-		return balancer.StrategyRoundRobin
-	}
-}
-
 func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOptions, staticIPs *map[string][]string) error {
 	var outbounds []option.Outbound
 	var endpoints []option.Endpoint
@@ -206,8 +177,8 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		switch out.Type {
 		case C.TypeBlock, C.TypeDNS:
 			continue
-		// Groups, not proxies. The selector / url-test / balancer groups are built
-		// from `tags` below, so an incoming one is both redundant and a tag
+		// Groups, not proxies. The selector and url-test groups are built
+		// from `tags` below, so an incoming group is both redundant and a tag
 		// collision waiting to happen. C.TypeBalancer is hiddify's own group type
 		// and was absent here, so a balancer arriving from a subscription fell to
 		// `default` and was enrolled as though it were an exit.
@@ -351,18 +322,6 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		},
 	}
 
-	balancerOutbound := option.Outbound{
-		Type: C.TypeBalancer,
-		Tag:  OutboundRoundRobinTag,
-		Options: &option.BalancerOutboundOptions{
-			Outbounds:            tags,
-			Strategy:             normalizeBalancerStrategy(opt.BalancerStrategy),
-			DelayAcceptableRatio: 2,
-			// Round-robin ignores Tolerance (unimplemented in the balancer anyway); the
-			// meaningful change here is not interrupting live connections on re-selection.
-			InterruptExistConnections: false,
-		},
-	}
 	// Everything the input offered was filtered out above: a group, a block/dns
 	// stub, a reserved tag, or nothing at all. Indexing here panicked
 	// ("index out of range [0] with length 0"), which the start path recovered
@@ -384,23 +343,21 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 		}
 	}
 
+	// With more than one exit the selector offers "Fastest server" (the url-test
+	// group) first, then every exit, and defaults to Fastest: a first connect, or
+	// one whose remembered choice is no longer a member, lands on the fastest exit.
+	//
+	// There used to be a round-robin balancer ("balance", "Auto rotate" in the
+	// app) between the two. It handed each new connection to the next exit in
+	// turn, so one page left from several addresses at up to twice the best
+	// latency; it was removed in 1.6.4. A device whose cache file still names it
+	// falls back to this default, because Selector.Start restores a cached choice
+	// only while it is still a member.
 	selectorTags := tags
 	if len(tags) > 1 {
-		if OutboundMainDetour == WARPConfigTag {
-			outbounds = append([]option.Outbound{urlTest}, outbounds...)
-			selectorTags = append([]string{urlTest.Tag}, selectorTags...)
-			defaultSelect = urlTest.Tag
-		} else {
-			outbounds = append([]option.Outbound{balancerOutbound, urlTest}, outbounds...)
-			selectorTags = append([]string{urlTest.Tag, balancerOutbound.Tag}, selectorTags...)
-			// Default the selector to the lowest-latency group rather than the
-			// round-robin balancer: a stable, fastest exit gives the best
-			// first-connection experience and avoids mid-session IP rotation.
-			// Auto-Rotate (balancer.Tag) stays in selectorTags, so users can
-			// still opt into it.
-			defaultSelect = urlTest.Tag
-
-		}
+		outbounds = append([]option.Outbound{urlTest}, outbounds...)
+		selectorTags = append([]string{urlTest.Tag}, selectorTags...)
+		defaultSelect = urlTest.Tag
 	}
 	selector := option.Outbound{
 		Type: C.TypeSelector,

@@ -287,7 +287,6 @@
       "interrupt_exist_connections": true,
       "outbounds": [
         "lowest",
-        "balance",
         "node-a",
         "node-b",
         "node-c",
@@ -303,26 +302,6 @@
       ],
       "tag": "select",
       "type": "selector"
-    },
-    {
-      "delay_acceptable_ratio": 2,
-      "outbounds": [
-        "node-a",
-        "node-b",
-        "node-c",
-        "node-d",
-        "node-e",
-        "node-f",
-        "node-g",
-        "node-h",
-        "node-i",
-        "node-j",
-        "node-k",
-        "node-l"
-      ],
-      "strategy": "round-robin",
-      "tag": "balance",
-      "type": "balancer"
     },
     {
       "idle_timeout": "1h30m0s",

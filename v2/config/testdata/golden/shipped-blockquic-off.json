@@ -279,22 +279,11 @@
       "interrupt_exist_connections": true,
       "outbounds": [
         "lowest",
-        "balance",
         "node-a",
         "node-b"
       ],
       "tag": "select",
       "type": "selector"
-    },
-    {
-      "delay_acceptable_ratio": 2,
-      "outbounds": [
-        "node-a",
-        "node-b"
-      ],
-      "strategy": "round-robin",
-      "tag": "balance",
-      "type": "balancer"
     },
     {
       "idle_timeout": "1h30m0s",

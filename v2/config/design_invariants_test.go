@@ -2,11 +2,56 @@ package config
 
 import (
 	"bytes"
+	"slices"
 	"strings"
 	"testing"
 
 	C "github.com/sagernet/sing-box/constant"
+	"github.com/sagernet/sing-box/option"
 )
+
+// The location picker offers "Fastest server" and the exits, nothing else, and
+// a connect with no remembered choice lands on Fastest.
+//
+// The selector's members are exactly what the app lists: the url-test group
+// under "Automatic", the exits under "Locations". A round-robin balancer
+// ("balance", "Auto rotate" in the app) used to sit between them; it spread one
+// page's connections over several exits and was removed in 1.6.4. The default
+// must stay the url-test group. It is where a first connect goes, and where
+// Selector.Start falls back when the cache file names a member that no longer
+// exists, which is how devices that had chosen "Auto rotate" move to Fastest
+// without a migration.
+//
+// DESIGN-INVARIANTS.md#selector-defaults-to-fastest
+func TestSelectorOffersFastestThenTheExits(t *testing.T) {
+	opts := DefaultHiddifyOptions()
+	shipped(opts)
+
+	built, err := BuildConfig(t.Context(), opts, &ReadOptions{Options: outbounds(2)})
+	if err != nil {
+		t.Fatalf("BuildConfig: %v", err)
+	}
+
+	var selector *option.SelectorOutboundOptions
+	for _, o := range built.Outbounds {
+		if o.Type == C.TypeBalancer {
+			t.Errorf("the built config has a %s outbound %q; the client no longer generates one", o.Type, o.Tag)
+		}
+		if o.Tag == OutboundSelectTag {
+			selector, _ = o.Options.(*option.SelectorOutboundOptions)
+		}
+	}
+	if selector == nil {
+		t.Fatalf("no %q selector in the built config", OutboundSelectTag)
+	}
+
+	if want := []string{OutboundURLTestTag, "node-a", "node-b"}; !slices.Equal(selector.Outbounds, want) {
+		t.Errorf("selector members = %v, want %v", selector.Outbounds, want)
+	}
+	if selector.Default != OutboundURLTestTag {
+		t.Errorf("selector default = %q, want %q (Fastest server)", selector.Default, OutboundURLTestTag)
+	}
+}
 
 // FakeIP must never appear in a built config.
 //

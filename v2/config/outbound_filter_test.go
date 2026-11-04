@@ -95,37 +95,3 @@ func TestIncomingBalancerIsNotEnrolledAsAnExit(t *testing.T) {
 		}
 	}
 }
-
-// An input outbound tagged "balance" must not collide with the generated
-// round-robin group.
-//
-// OutboundRoundRobinTag was missing from PredefinedOutboundTags while select and
-// lowest were present, so this one tag passed through and sing-box then saw two
-// outbounds sharing it.
-func TestIncomingBalanceTagDoesNotCollideWithTheGeneratedGroup(t *testing.T) {
-	opts := DefaultHiddifyOptions()
-	shipped(opts)
-
-	// Two real exits, so the builder generates its own lowest/balance groups.
-	in := outbounds(2)
-	in.Outbounds = append(in.Outbounds, option.Outbound{
-		Type:    C.TypeDirect,
-		Tag:     OutboundRoundRobinTag,
-		Options: &option.DirectOutboundOptions{},
-	})
-
-	built, err := BuildConfig(t.Context(), opts, &ReadOptions{Options: in})
-	if err != nil {
-		t.Fatalf("BuildConfig: %v", err)
-	}
-
-	got := byTag(built, OutboundRoundRobinTag)
-	if len(got) != 1 {
-		t.Fatalf("expected exactly one %q outbound, got %d -- a duplicate tag fails at load",
-			OutboundRoundRobinTag, len(got))
-	}
-	if got[0].Type != C.TypeBalancer {
-		t.Errorf("the surviving %q is type %q; the generated group should have won",
-			OutboundRoundRobinTag, got[0].Type)
-	}
-}

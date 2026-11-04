@@ -11,7 +11,7 @@ import (
 )
 
 // dumpBuiltConfig writes the fully built sing-box config — outbounds plus our
-// routing rules, DNS servers, inbounds and balancer groups — to
+// routing rules, DNS servers, inbounds and selector groups — to
 // data/debug-built-config.json on every start.
 //
 // This file exists ONLY in a core built with `-tags raynconfigdump`. It is not

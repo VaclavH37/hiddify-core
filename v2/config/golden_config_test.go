@@ -75,8 +75,8 @@ var goldenFixtures = []struct {
 		opts: with(func(o *HiddifyOptions) { o.BlockQuic = false }),
 		in:   outbounds(2),
 	},
-	// A realistic exit set. Exercises selector / url-test / balancer group
-	// construction, which two outbounds do not.
+	// A realistic exit set. Exercises selector and url-test group construction
+	// over a long member list, which two outbounds do not.
 	{
 		name: "shipped-many-outbounds",
 		opts: shipped,
@@ -96,9 +96,7 @@ var goldenFixtures = []struct {
 //
 // It is applied on top of DefaultHiddifyOptions() because that is exactly how
 // the real path works: the client's settings are unmarshalled *over* the Go
-// defaults, so any field the client omits keeps the Go default. BalancerStrategy
-// is the live example — the Dart payload deliberately omits it and relies on the
-// default being round-robin.
+// defaults, so any field the client omits keeps the Go default.
 //
 // SOURCE OF TRUTH: lib/features/settings/data/config_option_repository.dart,
 // provider `singboxConfigOptions`. This is a hand transcription and will rot

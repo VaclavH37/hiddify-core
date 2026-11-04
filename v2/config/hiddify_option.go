@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	"github.com/sagernet/sing-box/option"
-	"github.com/sagernet/sing-box/protocol/group/balancer"
 	dns "github.com/sagernet/sing-dns"
 )
 
@@ -29,7 +28,9 @@ type HiddifyOptions struct {
 	ClashApiSecret   string `json:"web-secret,omitempty"`
 	Region           string `json:"region,omitempty"`
 	BlockAds         bool   `json:"block-ads,omitempty" overridable:"true"`
-	BalancerStrategy string `json:"balancer-strategy,omitempty" overridable:"true"`
+	// `BalancerStrategy` (`balancer-strategy`) was here. It configured the
+	// round-robin "balance" group, which builder.go no longer generates (1.6.4).
+	// A stored or sent key is ignored: encoding/json skips unknown fields.
 	// GeoIPPath        string      `json:"geoip-path"`
 	// GeoSitePath      string      `json:"geosite-path"`
 	Rules     []Rule      `json:"rules,omitempty" overridable:"true"`
@@ -156,15 +157,6 @@ type WarpOptions struct {
 
 func DefaultHiddifyOptions() *HiddifyOptions {
 	return &HiddifyOptions{
-		// The balancer rejects an empty strategy outright ("unknown load balance
-		// strategy") and that failure surfaces at service start, not config build,
-		// so every caller that did not populate this field died the moment a
-		// profile had more than one outbound. Defaulting it here means only a
-		// caller that deliberately sets something else can get a non-round-robin
-		// balancer. normalizeBalancerStrategy in builder.go is the backstop for
-		// callers that bypass these defaults entirely (options loaded from a file
-		// unmarshal into a zero struct, not over this).
-		BalancerStrategy: balancer.StrategyRoundRobin,
 		DNSOptions: DNSOptions{
 			RemoteDnsAddress:        "1.1.1.1",
 			RemoteDnsDomainStrategy: option.DomainStrategy(dns.DomainStrategyAsIS),
