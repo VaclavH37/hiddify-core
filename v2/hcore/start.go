@@ -115,7 +115,10 @@ func StartService(ctx context.Context, in *StartRequest) (coreResponse *CoreInfo
 		)
 	}
 
-	options, err := BuildConfig(ctx, in)
+	// The local mixed port asks for the password the app derives from the same
+	// gRPC secret (local_proxy_auth.go). Here and not in BuildConfig, so a config
+	// generated for anything but a start never carries it.
+	options, err := BuildConfig(config.WithLocalProxyPassword(ctx, config.LocalProxyPassword(localProxySecret())), in)
 	if err != nil {
 		return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)
 	}

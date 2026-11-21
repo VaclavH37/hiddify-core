@@ -16,6 +16,7 @@ import (
 	C "github.com/sagernet/sing-box/constant"
 	sdns "github.com/sagernet/sing-box/dns"
 	"github.com/sagernet/sing-box/option"
+	"github.com/sagernet/sing/common/auth"
 	"github.com/sagernet/sing/common/json/badoption"
 	"github.com/sagernet/wireguard-go/hiddify"
 )
@@ -92,7 +93,7 @@ func BuildConfig(ctx context.Context, hopts *HiddifyOptions, inputOpt *ReadOptio
 	setExperimental(&options, hopts)
 
 	setLog(&options, hopts)
-	if err := setInbound(&options, hopts, managed); err != nil {
+	if err := setInbound(&options, hopts, managed, localProxyUsers(ctx, hopts)); err != nil {
 		return nil, err
 	}
 	staticIPs := make(map[string][]string)
@@ -559,7 +560,9 @@ func tunnelIPv6Enabled(hopt *HiddifyOptions) bool {
 	return true
 }
 
-func setInbound(options *option.Options, hopt *HiddifyOptions, managed bool) error {
+// mixedUsers are the users the local mixed port asks for (localProxyUsers):
+// none, or the one the app derives from its gRPC secret.
+func setInbound(options *option.Options, hopt *HiddifyOptions, managed bool, mixedUsers []auth.User) error {
 	// Distinct questions, deliberately distinct variables: what the tunnel
 	// captures vs what the local listener can bind to.
 	tunIPv6 := tunnelIPv6Enabled(hopt)
@@ -640,6 +643,7 @@ func setInbound(options *option.Options, hopt *HiddifyOptions, managed bool) err
 						// 	DomainStrategy:           inboundDomainStrategy,
 						// },
 					},
+					Users:          mixedUsers,
 					SetSystemProxy: hopt.SetSystemProxy,
 				},
 			},
