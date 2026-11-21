@@ -110,7 +110,7 @@ func (s *TunnelService) Stop(ctx context.Context, _ *hcommon.Empty) (*TunnelResp
 			Message: "Not Started",
 		}, nil
 	}
-	err := s.box.CloseService()
+	err := hcore.CloseStartedService(s.box)
 	if err != nil {
 		return &TunnelResponse{
 			Message: err.Error(),
@@ -130,7 +130,7 @@ func (s *TunnelService) Status(ctx context.Context, _ *hcommon.Empty) (*TunnelRe
 
 func (s *TunnelService) Exit(ctx context.Context, _ *hcommon.Empty) (*TunnelResponse, error) {
 	if s.box != nil {
-		s.box.CloseService()
+		hcore.CloseStartedService(s.box)
 	}
 	go func() {
 		<-time.After(time.Second * 1)

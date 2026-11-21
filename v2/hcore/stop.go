@@ -31,7 +31,7 @@ func Stop() (coreResponse *CoreInfoResponse, err error) {
 		return SetCoreStatus(CoreStates_STOPPED, MessageType_ALREADY_STOPPED, ""), nil
 	}
 
-	if err := ss.CloseService(); err != nil {
+	if err := CloseStartedService(ss); err != nil {
 		static.StartedService = nil
 		// Compiled out unless built with -tags raynconfigdump. This one was not
 		// gated at all: a failed CloseService wrote a full goroutine dump in

@@ -42,6 +42,11 @@ func NewService(ctx context.Context, options option.Options) (*daemon.StartedSer
 	// }
 
 	if err := instance.StartOrReloadServiceOptions(options); err != nil {
+		// Nobody else holds this service, so it is closed here or never. A box
+		// that failed to start has already closed itself (box.Start), and
+		// CloseService refuses a service in the FATAL state, so what this ends
+		// is the observer goroutines NewStartedService started.
+		CloseStartedService(instance)
 		return nil, err
 	}
 
@@ -52,6 +57,21 @@ func NewService(ctx context.Context, options option.Options) (*daemon.StartedSer
 	// }
 
 	return instance, nil
+}
+
+// CloseStartedService stops ss and ends its observer goroutines; call it
+// wherever a service is dropped, never ss.CloseService() alone.
+//
+// daemon.NewStartedService starts five observer goroutines (status, log,
+// URL test, clash mode, connection events) that only Close ends. CloseService
+// stops the box and nothing else, so every start used to leave five behind: on
+// stop, on a start that failed, and in the side instances and the tunnel
+// service. Close is safe after a failed CloseService and on a service that was
+// never started.
+func CloseStartedService(ss *daemon.StartedService) error {
+	err := ss.CloseService()
+	ss.Close()
+	return err
 }
 
 func (h *HiddifyInstance) UrlTestHistory() *urltest.HistoryStorage {
