@@ -186,6 +186,23 @@ func (h *HiddifyInstance) AllProxiesInfoStream(stream grpc.ServerStreamingServer
 
 	if ctx, urlTestHistory := h.Context(), h.UrlTestHistory(); ctx != nil && urlTestHistory != nil {
 		monitor := monitoring.Get(ctx)
+		if monitor == nil {
+			// Every call below dereferences it, and a panic in a stream
+			// handler takes the whole core down rather than this call.
+			return E.New("outbound monitoring not ready")
+		}
+		// The app is about to show these pings, so wake the monitoring: it stops
+		// its test cycles once the core has routed nothing for its idle time,
+		// and only routed traffic counted as activity, so rows it had not
+		// reached stayed on the waiting animation for good.
+		//
+		// Once per stream, not on a timer as upstream does. The active-proxy and
+		// location streams are keep-alive providers, open whenever the VPN runs;
+		// on Android the Dart side lives on behind the VPN service, so a
+		// periodic touch would keep every location probed for the whole session,
+		// screen off included. The streams reopen on connect, on each core
+		// restart and on every mobile resume, which is when someone looks.
+		monitor.Touch()
 
 		stream.Send(h.GetAllProxiesInfo(monitor.OutboundsHistory(""), onlyMain))
 
