@@ -26,12 +26,16 @@ func TunAllowed() bool {
 	hdr.Version = unix.LINUX_CAPABILITY_VERSION_3
 	hdr.Pid = 0 // 0 means current process
 
-	var data unix.CapUserData
-	if err := unix.Capget(&hdr, &data); err != nil {
+	// LINUX_CAPABILITY_VERSION_3 makes the kernel write TWO CapUserData, for
+	// capabilities 0-31 and 32-63 (24 bytes). This passed one (12 bytes), so the
+	// kernel wrote 12 bytes past it into whatever the allocator put next.
+	// CAP_NET_ADMIN is 12, so the answer is in the first element.
+	var data [2]unix.CapUserData
+	if err := unix.Capget(&hdr, &data[0]); err != nil {
 		fmt.Print(err)
 		return false //, fmt.Errorf("failed to get capabilities: %v", err)
 	}
-	return (data.Effective & (1 << unix.CAP_NET_ADMIN)) != 0
+	return (data[0].Effective & (1 << unix.CAP_NET_ADMIN)) != 0
 }
 
 func ExecuteCmd(executablePath string, background bool, args ...string) (string, error) {
