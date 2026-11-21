@@ -70,9 +70,11 @@ func emptyOrErrorC(err error) *C.char {
 		return C.CString("")
 	}
 	log.Error(err.Error())
-	str := C.CString(err.Error())
-	defer C.free(unsafe.Pointer(str))
-	return str
+	// Handed over, not freed: the caller reads it after this returns, and it
+	// used to be freed on the way out, so the app read freed memory exactly
+	// when setup failed. The caller may free it with freeString. The app
+	// doesn't, because a DLL from before this change has already freed it.
+	return C.CString(err.Error())
 }
 
 //export setup
