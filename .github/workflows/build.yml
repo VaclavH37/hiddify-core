@@ -370,7 +370,7 @@ jobs:
           set -xeuo pipefail
           mkdir -p dist
           go build -v -trimpath -o dist/hiddify-core -tags "${BUILD_TAGS}" \
-          -ldflags "-s -buildid= ${CODE_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0" \
+          -ldflags "-s -buildid= ${CODE_VERSION} -checklinkname=0" \
           ./cmd/main/
         env:
           CGO_ENABLED: "0"
@@ -392,7 +392,7 @@ jobs:
           set -xeuo pipefail
           mkdir -p dist
           go build -v -trimpath -o dist/hiddify-core -tags "${BUILD_TAGS}" \
-          -ldflags "-s -buildid= ${CODE_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0" \
+          -ldflags "-s -buildid= ${CODE_VERSION} -checklinkname=0" \
           ./cmd/main/
         env:
           CGO_ENABLED: "1"
@@ -407,7 +407,7 @@ jobs:
           set -xeuo pipefail
           mkdir -p dist
           go build -v -trimpath -o dist/hiddify-core -tags "${BUILD_TAGS}" \
-          -ldflags "-s -buildid= ${CODE_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0" \
+          -ldflags "-s -buildid= ${CODE_VERSION} -checklinkname=0" \
           ./cmd/main/
         env:
           CGO_ENABLED: "1"
@@ -422,7 +422,7 @@ jobs:
           set -xeuo pipefail
           mkdir -p dist
           go build -v -trimpath -o dist/hiddify-core -tags "${BUILD_TAGS}" \
-          -ldflags "-s -buildid= ${CODE_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0" \
+          -ldflags "-s -buildid= ${CODE_VERSION} -checklinkname=0" \
           ./cmd/main/
         env:
           CGO_ENABLED: "0"
@@ -442,7 +442,7 @@ jobs:
           export CXX="${CC}++"
           mkdir -p dist
           GOOS=$BUILD_GOOS GOARCH=$BUILD_GOARCH build go build -v -trimpath -o dist/hiddify-core -tags "${BUILD_TAGS}" \
-          -ldflags "-s -buildid= ${CODE_VERSION} -X internal/godebug.defaultGODEBUG=multipathtcp=0 -checklinkname=0" \
+          -ldflags "-s -buildid= ${CODE_VERSION} -checklinkname=0" \
           ./cmd/main/
         env:
           CGO_ENABLED: "1"

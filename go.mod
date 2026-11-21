@@ -2,6 +2,14 @@ module github.com/hiddify/hiddify-core
 
 go 1.25.6
 
+// Multipath TCP off unless a listener or dialer asks for it (tcp_multi_path):
+// Go 1.24+ listens on MPTCP by default on Linux. Applies to every binary whose
+// main package is in this module (the desktop DLL, the CLI, Linux builds) and
+// to `go test`; gomobile writes its own main module, so the Android AAR and the
+// iOS framework don't get it. The CI's `-X internal/godebug.defaultGODEBUG=`
+// never worked: that symbol doesn't exist.
+godebug multipathtcp=0
+
 require (
 	github.com/bepass-org/warp-plus v1.2.6
 	github.com/improbable-eng/grpc-web v0.15.0
