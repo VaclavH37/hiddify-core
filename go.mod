@@ -1,6 +1,10 @@
 module github.com/hiddify/hiddify-core
 
-go 1.25.6
+// The last Go 1.25 release; every build machine runs it with GOTOOLCHAIN=local,
+// so an older toolchain refuses this module instead of building with it. Not
+// 1.26: its Android .so SIGABRTs in runtime init, and psiphon-tls's
+// ConnectionState layout check panics. Moving minor version is the engine move.
+go 1.25.14
 
 // Multipath TCP off unless a listener or dialer asks for it (tcp_multi_path):
 // Go 1.24+ listens on MPTCP by default on Linux. Applies to every binary whose
