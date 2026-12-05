@@ -84,6 +84,14 @@ func sayHello(t *testing.T, listen string, creds credentials.TransportCredential
 // nothing accepting) and then runs Setup's guard. mu is held from the Stop to
 // the guard, so the reaper cannot clear the entry first: that is the state the
 // field failure was stuck in.
+//
+// The server must already be serving: call sayHello on it first.
+// StartGrpcServerByMode returns once it is listening, and Serve starts in a
+// goroutine after that. A Stop that lands before Serve cannot close a listener
+// gRPC has not seen yet, the kernel keeps completing handshakes on it, and the
+// guard's probe then rightly finds the server accepting and keeps it. That made
+// these tests fail about one run in ten ("guard did not replace the dead
+// server", "kept the old certificate"), though the guard was right.
 func stopAndRevive(t *testing.T, listen string, mode SetupMode) (old, replacement *grpc.Server) {
 	t.Helper()
 	mu.Lock()
@@ -128,6 +136,7 @@ func TestGuardRevivesAfterListenerDies(t *testing.T) {
 	if _, err := StartGrpcServerByMode(listen, mode); err != nil {
 		t.Fatal(err)
 	}
+	sayHello(t, listen, insecure.NewCredentials(), nil) // serving, not just listening
 	old, replacement := stopAndRevive(t, listen, mode)
 
 	if replacement == nil || replacement == old {
@@ -175,6 +184,8 @@ func TestGuardMode1MintsFreshCert(t *testing.T) {
 		t.Fatal(err)
 	}
 	oldCert := GetGrpcServerPublicKey()
+	// Serving, not just listening.
+	sayHello(t, listen, pinned(t, oldCert), metadata.Pairs(grpcSecretMetadataKey, secret))
 
 	stopAndRevive(t, listen, mode)
 
@@ -184,12 +195,17 @@ func TestGuardMode1MintsFreshCert(t *testing.T) {
 	}
 	// The client pins exactly the certificate it fetched after setup, and still
 	// authenticates with the unchanged per-install secret.
+	sayHello(t, listen, pinned(t, newCert), metadata.Pairs(grpcSecretMetadataKey, secret))
+}
+
+// pinned returns client credentials that trust exactly certPEM.
+func pinned(t *testing.T, certPEM []byte) credentials.TransportCredentials {
+	t.Helper()
 	pool := x509.NewCertPool()
-	if !pool.AppendCertsFromPEM(newCert) {
-		t.Fatal("new certificate is not a PEM")
+	if !pool.AppendCertsFromPEM(certPEM) {
+		t.Fatal("certificate is not a PEM")
 	}
-	creds := credentials.NewTLS(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12})
-	sayHello(t, listen, creds, metadata.Pairs(grpcSecretMetadataKey, secret))
+	return credentials.NewTLS(&tls.Config{RootCAs: pool, MinVersion: tls.VersionTLS12})
 }
 
 func TestReapOnServeExit(t *testing.T) {
