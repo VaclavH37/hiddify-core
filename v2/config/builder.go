@@ -309,11 +309,14 @@ func setOutbounds(options *option.Options, input *option.Options, opt *HiddifyOp
 	// group's Select adds the tolerance to it in uint16, which wraps: a dead exit
 	// ranked as 99 ms won every round. The copy ranks only real measurements and
 	// leaves a dead exit on the next new connection.
+	//
+	// Its members are every exit except a direct node (fastestCandidates); the
+	// selector below still offers every exit.
 	urlTest := option.Outbound{
 		Type: raynurltest.Type,
 		Tag:  OutboundURLTestTag,
 		Options: &option.URLTestOutboundOptions{
-			Outbounds:                 tags,
+			Outbounds:                 fastestCandidates(tags),
 			URL:                       opt.ConnectionTestUrl,
 			URLs:                      opt.ConnectionTestUrls,
 			Interval:                  badoption.Duration(opt.URLTestInterval.Duration()),
