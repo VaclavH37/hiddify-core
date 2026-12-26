@@ -286,3 +286,54 @@ func TestCloseRPCThenRestartSamePort(t *testing.T) {
 	}
 	sayHello(t, listen, insecure.NewCredentials(), nil)
 }
+
+// A connection that is accepted but never finishes connecting must not hold up
+// a close. gRPC's Stop waits for it up to the server's connection timeout, 120 s
+// by default, and on Android that was a deadlock: the app's port check opened
+// the connection from the main thread, and the main thread was waiting here.
+func TestCloseDoesNotWaitForAHalfOpenConnection(t *testing.T) {
+	if handshakeTimeout > 5*time.Second {
+		t.Errorf("handshakeTimeout is %v; a disconnect can wait that long", handshakeTimeout)
+	}
+	shipped := handshakeTimeout
+	handshakeTimeout = 300 * time.Millisecond
+	t.Cleanup(func() { handshakeTimeout = shipped })
+
+	for name, mode := range map[string]SetupMode{
+		"plaintext": SetupMode_GRPC_BACKGROUND_INSECURE,
+		"tls":       SetupMode_GRPC_NORMAL,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cleanupMode(t, mode)
+			listen := freeListen(t)
+			mu.Lock() // as Setup does; an earlier server's reaper may still be reading the map
+			_, err := StartGrpcServerByMode(listen, mode)
+			mu.Unlock()
+			if err != nil {
+				t.Fatal(err)
+			}
+			conn, err := net.Dial("tcp", listen)
+			if err != nil {
+				t.Fatal(err)
+			}
+			// Before cleanupMode's own close, which would otherwise wait too.
+			defer conn.Close()
+			// Long enough for the server to accept it, short enough that it is
+			// still waiting for our first byte.
+			time.Sleep(150 * time.Millisecond)
+
+			began := time.Now()
+			done := make(chan struct{})
+			go func() {
+				CloseGrpcServer(mode)
+				close(done)
+			}()
+			select {
+			case <-done:
+				t.Logf("closed in %v", time.Since(began).Round(time.Millisecond))
+			case <-time.After(3 * time.Second):
+				t.Fatal("CloseGrpcServer is still waiting for a connection that never spoke")
+			}
+		})
+	}
+}

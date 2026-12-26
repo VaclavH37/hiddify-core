@@ -354,6 +354,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 		// and the app rotates it on every connect, so a captured value is dead by
 		// the next one.
 		grpcServer[mode] = grpc.NewServer(
+			grpc.ConnectionTimeout(handshakeTimeout),
 			grpc.UnaryInterceptor(secretUnaryInterceptor(mode, false)),
 			grpc.StreamInterceptor(secretStreamInterceptor(mode, false)),
 		)
@@ -364,7 +365,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 		// hostile process running as the same user can already read the Drift DB,
 		// where the decrypted URL sits, so loopback adds little. Left as the last
 		// piece of this work.
-		grpcServer[mode] = grpc.NewServer()
+		grpcServer[mode] = grpc.NewServer(grpc.ConnectionTimeout(handshakeTimeout))
 	} else {
 		// Generated FRESH every launch, and deliberately not persisted.
 		//
@@ -442,6 +443,7 @@ func StartGrpcServerByMode(listenAddressG string, mode SetupMode) (*grpc.Server,
 		creds := credentials.NewTLS(tlsConfig)
 		grpcServer[mode] = grpc.NewServer(
 			grpc.Creds(creds),
+			grpc.ConnectionTimeout(handshakeTimeout),
 			grpc.UnaryInterceptor(secretUnaryInterceptor(mode, true)),
 			grpc.StreamInterceptor(secretStreamInterceptor(mode, true)),
 		)
@@ -515,6 +517,22 @@ func serveAndReap(srv *grpc.Server, lis net.Listener, mode SetupMode) {
 		srv.Stop()
 	}
 }
+
+// handshakeTimeout is how long an accepted connection has to finish connecting:
+// TLS where there is any, then the client's first HTTP/2 bytes.
+//
+// It matters most when the server stops. Stop waits for every connection still
+// at that stage before it closes anything, for up to this long, and gRPC's
+// default is 120 s. On Android that froze the app for two minutes on about half
+// of all disconnects (measured on an emulator): Close ran on the main thread
+// while a connection the same thread had just opened, the app's check that the
+// port had closed, waited there for its first byte. The Android side no longer
+// closes on the main thread; this bounds every other way to get there, such as
+// iOS suspending the app halfway through that check while the tunnel extension
+// closes.
+//
+// The only clients are on loopback and finish in milliseconds.
+var handshakeTimeout = 5 * time.Second
 
 // listenerProbeTimeout bounds the self-dial in keepOrReviveLocked. A refusal on
 // loopback is immediate on Darwin and Linux; Windows takes about a second to
