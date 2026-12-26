@@ -30,6 +30,9 @@ type HiddifyInstance struct {
 	ListenPort                uint16
 	BaseContext               context.Context
 	endPauseTimer             *time.Timer // only for ios
+	// settingsUnsaved is set while HiddifyOptions is newer than what the
+	// settings database holds, because saving it failed.
+	settingsUnsaved bool
 
 	logLevel LogLevel
 }

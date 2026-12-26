@@ -9,11 +9,17 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/syndtr/goleveldb/leveldb"
+	dberrors "github.com/syndtr/goleveldb/leveldb/errors"
 	"github.com/syndtr/goleveldb/leveldb/opt"
 	tmdb "github.com/tendermint/tm-db"
 )
 
 // getDB initializes the database with retry logic. If it fails after 100 attempts, it returns nil.
+//
+// The retries are for a database another process has open: the app and the
+// tunnel share these files. A damaged one never opens however long it is
+// retried, so it is repaired instead (repairDB), a few times at most.
 func getDB(name string, readOnly bool) (tmdb.DB, error) {
 	// Check if the database file exists; if not, set to readOnly
 	dbPath := "data/" + name + ".db"
@@ -22,6 +28,7 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 	}
 	const retryAttempts = 100
 	const retryDelay = 50 * time.Millisecond
+	repairs := 3
 
 	var db tmdb.DB
 	var err error
@@ -39,9 +46,38 @@ func getDB(name string, readOnly bool) (tmdb.DB, error) {
 			return db, nil
 		}
 		log.Printf("Failed attempt %d to initialize the database: %v", i, err)
+		if repairs > 0 && dberrors.IsCorrupted(err) {
+			repairs--
+			repairErr := repairDB(dbPath)
+			log.Printf("Repaired the damaged database %s: %v", name, repairErr)
+			if repairErr == nil {
+				continue
+			}
+		}
 		time.Sleep(retryDelay)
 	}
 	return nil, err
+}
+
+// repairDB makes a damaged database openable again.
+//
+// An unclean shutdown can leave a MANIFEST of 0 bytes beside intact table
+// files. Recovering reads the tables and writes a new manifest, so nothing is
+// lost. If that finds the tables damaged as well, the database is removed and
+// the next open starts an empty one: it holds settings the app sends again on
+// every connect, and failing for ever is worse (see hcore.restoreSettings).
+//
+// Recovering takes the database's lock, so a copy another process has open is
+// never touched; that attempt returns an error and the caller goes on retrying.
+func repairDB(dbPath string) error {
+	db, err := leveldb.RecoverFile(dbPath, nil)
+	if err == nil {
+		return db.Close()
+	}
+	if !dberrors.IsCorrupted(err) {
+		return err
+	}
+	return os.RemoveAll(dbPath)
 }
 
 // GetTable returns a new Table instance for the generic type T, ensuring the struct has an "Id" field.

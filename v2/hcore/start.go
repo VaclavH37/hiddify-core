@@ -81,6 +81,28 @@ func loadLastStartRequestIfNeeded(in *StartRequest) (*StartRequest, error) {
 	return in, nil
 }
 
+// requireTun refuses a config with no tun on a platform that gives the core its
+// tunnel (Android's VpnService, Apple's Network Extension).
+//
+// The app always asks for a tun there, so one that is missing means its settings
+// were lost on the way. Without this the core starts, answers STARTED, and the
+// app says "Connected" while every other app's traffic goes out unprotected. A
+// connection that fails is the right outcome.
+//
+// Desktop and the CLI pass no platform interface, and a start without a tun is
+// legitimate there.
+func requireTun(options *option.Options) error {
+	if static.globalPlatformInterface == nil {
+		return nil
+	}
+	for _, inbound := range options.Inbounds {
+		if inbound.Type == C.TypeTun {
+			return nil
+		}
+	}
+	return errors.New("refusing to start without the VPN tunnel: the app's settings did not reach the core")
+}
+
 func StartService(ctx context.Context, in *StartRequest) (coreResponse *CoreInfoResponse, err error) {
 	defer config.DeferPanicToError("startmobile", func(recovered_err error) {
 		coreResponse, err = errorWrapper(MessageType_UNEXPECTED_ERROR, recovered_err)
@@ -121,6 +143,9 @@ func StartService(ctx context.Context, in *StartRequest) (coreResponse *CoreInfo
 	options, err := BuildConfig(config.WithLocalProxyPassword(ctx, config.LocalProxyPassword(localProxySecret())), in)
 	if err != nil {
 		return errorWrapper(MessageType_ERROR_BUILDING_CONFIG, err)
+	}
+	if err := requireTun(options); err != nil {
+		return errorWrapper(MessageType_START_SERVICE, err)
 	}
 	saveLastStartRequest(in)
 

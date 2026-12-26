@@ -21,8 +21,6 @@ import (
 	"time"
 
 	"github.com/hiddify/hiddify-core/v2/config"
-	"github.com/hiddify/hiddify-core/v2/db"
-	hcommon "github.com/hiddify/hiddify-core/v2/hcommon"
 	"github.com/hiddify/hiddify-core/v2/hello"
 	hutils "github.com/hiddify/hiddify-core/v2/hutils"
 	"github.com/hiddify/hiddify-core/v2/raynurltest"
@@ -114,23 +112,7 @@ func Setup(params *SetupRequest, platformInterface libbox.PlatformInterface) err
 			return err
 		}
 	}
-	settings := db.GetTable[hcommon.AppSettings]()
-	val, err := settings.Get("HiddifySettingsJson")
-	Log(LogLevel_DEBUG, LogType_CORE, "HiddifySettingsJson", val, err)
-	if val == nil || err != nil {
-		// if params.Mode == SetupMode_GRPC_BACKGROUND_INSECURE {
-		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: ""}, false)
-		if err != nil {
-			Log(LogLevel_ERROR, LogType_CORE, E.Cause(err, "ChangeHiddifySettings").Error())
-		}
-	} else {
-		// settings := db.GetTable[hcommon.AppSettings]()
-		_, err := ChangeHiddifySettings(&ChangeHiddifySettingsRequest{HiddifySettingsJson: val.Value.(string)}, false)
-		if err != nil {
-			Log(LogLevel_ERROR, LogType_CORE, E.Cause(err, "ChangeHiddifySettings").Error())
-		}
-
-	}
+	restoreSettings(savedSettings)
 	return InitHiddifyService()
 }
 
