@@ -68,8 +68,15 @@ func NewService(ctx context.Context, options option.Options) (*daemon.StartedSer
 // stop, on a start that failed, and in the side instances and the tunnel
 // service. Close is safe after a failed CloseService and on a service that was
 // never started.
+//
+// It also ends the goroutine reading each tun, which closing the tun does not:
+// see tunReaderStops.
 func CloseStartedService(ss *daemon.StartedService) error {
+	stopReaders := tunReaderStops(ss)
 	err := ss.CloseService()
+	for _, stop := range stopReaders {
+		stop()
+	}
 	ss.Close()
 	return err
 }
